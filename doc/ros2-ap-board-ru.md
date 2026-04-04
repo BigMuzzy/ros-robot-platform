@@ -64,7 +64,253 @@ RC Transmitter ─radio─▶ RC Receiver ───────▶ RC In        
                                          └─────────────────────────────────────┘
 ```
 
-## Общая схема подключений
+## Детальные схемы компонентов
+
+### 1. Система питания и USB
+
+```mermaid
+graph LR
+    BAT["🔋 АКБ<br/>7–60 В"] -->|"+ / −"| J9
+
+    subgraph BOARD [" Плата ROS2-AP "]
+        subgraph POWER [" Система питания "]
+            J9["<b>J9</b> XT30<br/>Вход питания<br/>7–60 В / 30 А"]
+            RPOL["N-FET RPP<br/><i>SQJ482EP</i><br/>≥100 В V_DS"]
+            BUCK["Buck-преобразователь<br/><i>TPS54560</i><br/>7–60 В → 5 В / 5 А"]
+            ORING["ORing диод<br/><i>Шоттки</i><br/>Выбор USB / Buck"]
+            LDO["LDO 3.3 В<br/><i>AMS1117-3.3</i><br/>500 мА"]
+            VDIV["Резистивный делитель<br/>190 кОм + 10 кОм<br/>(20:1 → 0–3 В)"]
+            SJ_SERVO["<b>Паяемая перемычка</b><br/>Изоляция 5 В серво"]
+            LED_PWR["🟢 LED питания<br/>На шине"]
+        end
+
+        subgraph CPU [" МК "]
+            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 МГц<br/>16 МБ Flash · 8 МБ PSRAM"]
+        end
+
+        subgraph USB_IF [" Интерфейс USB "]
+            J1["<b>J1</b> USB-C<br/>Данные + 5 В питание"]
+        end
+    end
+
+    USB_HOST["💻 ROS2 мастер<br/>RPi / Jetson"] <-->|"USB CDC"| J1
+    SERVO_RAIL["Шина серво<br/>J3–J6"]
+
+    J9 -->|"2 трассы"| RPOL
+    RPOL -->|"Шина V_BAT"| BUCK
+    RPOL -->|"V_BAT"| VDIV
+    VDIV -->|"ADC1_CH0<br/>GPIO1"| MCU
+    BUCK -->|"5 В"| ORING
+    J1 -->|"5 В_USB"| ORING
+    ORING -->|"Шина 5 В"| LDO
+    ORING -->|"Шина 5 В"| LED_PWR
+    ORING -.->|"5 В через SJ"| SJ_SERVO
+    SJ_SERVO -->|"5 В серво"| SERVO_RAIL
+    LDO -->|"Шина 3.3 В"| MCU
+    J1 <-->|"USB D±<br/>GPIO19 GPIO20<br/>(фикс.)"| MCU
+
+    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
+    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
+    classDef pwr fill:#d4ac0d,stroke:#7d6608,color:#000
+    classDef led fill:#27ae60,stroke:#1e8449,color:#fff
+    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
+    class MCU mcu
+    class J1,J9 conn
+    class RPOL,BUCK,ORING,LDO,VDIV,SJ_SERVO pwr
+    class LED_PWR led
+    class BAT,USB_HOST,SERVO_RAIL ext
+    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
+    style POWER fill:#1b1b2f,stroke:#d4ac0d,color:#e0e1dd
+    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
+    style USB_IF fill:#162447,stroke:#2e86c1,color:#e0e1dd
+```
+
+### 2. RC-вход и PWM-выходы актуаторов
+
+```mermaid
+graph LR
+    RC_RX["📡 RC-приёмник"] -->|"Сигнал"| J2
+
+    subgraph BOARD [" Плата ROS2-AP "]
+        subgraph RC_IN [" RC-вход "]
+            J2["<b>J2a–J2d</b><br/>4× JR 3-pin<br/>RC-вход"]
+            DIP["<b>DIP-переключатель</b> 2-бит<br/>Выбор режима RC<br/>00=SBUS 01=CRSF<br/>10=PWM 11=Резерв"]
+        end
+
+        subgraph CPU [" МК "]
+            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 МГц<br/>16 МБ Flash · 8 МБ PSRAM"]
+        end
+
+        subgraph PWM_OUT [" PWM-выходы актуаторов "]
+            J3["<b>J3</b> JR 3-pin<br/>PWM ch1"]
+            J4["<b>J4</b> JR 3-pin<br/>PWM ch2"]
+            J5["<b>J5</b> JR 3-pin<br/>PWM ch3"]
+            J6["<b>J6</b> JR 3-pin<br/>PWM ch4"]
+        end
+    end
+
+    SERVO1["Серво / ESC #1"]
+    SERVO2["Серво / ESC #2"]
+    SERVO3["Доп. / Мотор #3"]
+    SERVO4["Доп. / Мотор #4"]
+
+    J2 -->|"4 трассы<br/>GPIO4–7<br/>(UART1 / RMT)"| MCU
+    DIP -->|"2 трассы<br/>GPIO21 GPIO46"| MCU
+
+    MCU -->|"MCPWM0<br/>GPIO2"| J3
+    MCU -->|"MCPWM0<br/>GPIO11"| J4
+    MCU -->|"MCPWM1<br/>GPIO12"| J5
+    MCU -->|"MCPWM1<br/>GPIO13"| J6
+    J3 -->|"PWM"| SERVO1
+    J4 -->|"PWM"| SERVO2
+    J5 -->|"PWM"| SERVO3
+    J6 -->|"PWM"| SERVO4
+
+    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
+    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
+    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
+    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
+    class MCU mcu
+    class J2,J3,J4,J5,J6 conn
+    class DIP ctrl
+    class RC_RX,SERVO1,SERVO2,SERVO3,SERVO4 ext
+    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
+    style RC_IN fill:#162447,stroke:#e67e22,color:#e0e1dd
+    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
+    style PWM_OUT fill:#162447,stroke:#2e86c1,color:#e0e1dd
+```
+
+### 3. Шина CAN
+
+```mermaid
+graph LR
+    subgraph BOARD [" Плата ROS2-AP "]
+        subgraph CPU [" МК "]
+            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 МГц<br/>16 МБ Flash · 8 МБ PSRAM"]
+        end
+
+        subgraph CAN_IF [" Шина CAN "]
+            CAN_TX["CAN-трансивер<br/><i>SN65HVD230</i><br/>3.3 В, 1 Мбит/с"]
+            J7["<b>J7</b> JST-GH 4-pin<br/>Шина CAN"]
+        end
+    end
+
+    VESC["Контроллеры VESC<br/>(CAN multi-drop)"]
+
+    MCU -->|"TWAI_TX<br/>GPIO9"| CAN_TX
+    CAN_TX -->|"TWAI_RX<br/>GPIO10"| MCU
+    CAN_TX <-->|"CANH / CANL<br/>+ 5 В + GND"| J7
+    J7 <-->|"CAN"| VESC
+
+    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
+    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
+    classDef ic fill:#7d3c98,stroke:#512e5f,color:#fff
+    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
+    class MCU mcu
+    class J7 conn
+    class CAN_TX ic
+    class VESC ext
+    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
+    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
+    style CAN_IF fill:#1b1b2f,stroke:#7d3c98,color:#e0e1dd
+```
+
+### 4. Последовательный порт (UART2)
+
+```mermaid
+graph LR
+    subgraph BOARD [" Плата ROS2-AP "]
+        subgraph CPU [" МК "]
+            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 МГц<br/>16 МБ Flash · 8 МБ PSRAM"]
+        end
+
+        subgraph SERIAL_IF [" Последовательный порт "]
+            MAX3232["RS-232 трансивер<br/><i>MAX3232 / SP3232</i>"]
+            MAX485["RS-485 трансивер<br/><i>MAX485 / SP3485</i>"]
+            JUMPER["<b>Джампер</b> 3-поз.<br/>Выбор режима serial<br/>TTL / RS-232 / RS-485"]
+            SJ_485["<b>Паяемая перемычка</b><br/>RS-485 120 Ом терм."]
+            J8["<b>J8</b> JST-GH 5-pin<br/>Последовательный порт"]
+        end
+    end
+
+    SER_DEV["Устройство serial<br/>GPS / Modbus / …"]
+
+    MCU -->|"UART2_TX<br/>GPIO17"| MAX3232
+    MCU -->|"UART2_TX<br/>GPIO17"| MAX485
+    MCU -->|"UART2_RX<br/>GPIO18"| MAX3232
+    MCU -->|"UART2_RX<br/>GPIO18"| MAX485
+    MCU -->|"DE/RE<br/>GPIO8"| MAX485
+    MAX3232 ---|"TX / RX"| JUMPER
+    MAX485 ---|"A / B"| JUMPER
+    MCU -.->|"TTL напрямую"| JUMPER
+    JUMPER -->|"выбранный"| J8
+    SJ_485 -.-|"120 Ом терм."| J8
+    J8 <-->|"Serial"| SER_DEV
+
+    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
+    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
+    classDef ic fill:#7d3c98,stroke:#512e5f,color:#fff
+    classDef pwr fill:#d4ac0d,stroke:#7d6608,color:#000
+    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
+    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
+    class MCU mcu
+    class J8 conn
+    class MAX3232,MAX485 ic
+    class SJ_485 pwr
+    class JUMPER ctrl
+    class SER_DEV ext
+    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
+    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
+    style SERIAL_IF fill:#1b1b2f,stroke:#7d3c98,color:#e0e1dd
+```
+
+### 5. GPIO Breakout, кнопки и светодиоды
+
+```mermaid
+graph LR
+    subgraph BOARD [" Плата ROS2-AP "]
+        subgraph CPU [" МК "]
+            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 МГц<br/>16 МБ Flash · 8 МБ PSRAM"]
+        end
+
+        subgraph GPIO_IF [" GPIO Breakout "]
+            J10["<b>J10</b> 2×5 header<br/>7 GPIOs + 3.3 В + 5 В + GND"]
+        end
+
+        subgraph HMI [" Кнопки и светодиоды "]
+            BTN_RST["<b>RESET</b> Кнопка<br/>EN (10 кОм↑ + 100 нФ)"]
+            BTN_BOOT["<b>BOOT</b> Кнопка<br/>GPIO0 (10 кОм↑ + 100 нФ)"]
+            LED_TXRX["🔵 LED TX/RX<br/>GPIO42"]
+            LED_STAT["🔴🟢 LED Статус<br/>Двухцвет. · GPIO47"]
+        end
+    end
+
+    USER_IO["Периферия<br/>I²C / SPI / ADC / …"]
+
+    MCU -->|"7 GPIOs<br/>GPIO14–16<br/>GPIO38–41"| J10
+    J10 --> USER_IO
+    BTN_RST -->|"EN"| MCU
+    BTN_BOOT -->|"GPIO0"| MCU
+    MCU -->|"GPIO42"| LED_TXRX
+    MCU -->|"GPIO47"| LED_STAT
+
+    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
+    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
+    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
+    classDef led fill:#27ae60,stroke:#1e8449,color:#fff
+    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
+    class MCU mcu
+    class J10 conn
+    class BTN_RST,BTN_BOOT ctrl
+    class LED_TXRX,LED_STAT led
+    class USER_IO ext
+    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
+    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
+    style GPIO_IF fill:#162447,stroke:#2e86c1,color:#e0e1dd
+    style HMI fill:#1b1b2f,stroke:#27ae60,color:#e0e1dd
+```
+
+## Общая схема подключений — упрощённая ASCII-схема
 
 Не все интерфейсы используются одновременно — набор зависит от конфигурации сборки.
 
