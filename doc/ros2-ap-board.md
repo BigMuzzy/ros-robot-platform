@@ -1,38 +1,24 @@
-# ROS2-AP Board — Hardware Specification
+# ROS2-AP Board — Functional Specification
 
-## Overview
+**Status:** Draft. This document defines what the board must do, as a set of functional modules. Component selection, circuit design, pin assignment and connector types are left to the electrical engineer unless stated otherwise.
 
-ROS2-AP (ROS2 Autonomous Platform) is a bridge board between a ROS2 master computer and robot actuators/sensors. It multiplexes commands from a ROS2 master (via USB) and an RC receiver (via SBUS/CRSF/PWM), outputting a single control stream to actuators via PWM or CAN bus.
+## 1. Overview
 
-The board also provides a universal serial port (TTL/RS-232/RS-485) and a 7-GPIO breakout for user-defined peripherals.
+ROS2-AP (ROS2 Autonomous Platform) is a bridge board between a ROS2 master computer and a robot's actuators. It takes commands from two sources — a ROS2 master (over USB) and an RC receiver (SBUS, CRSF or PWM) — decides which source is in control, and sends one command stream to the actuators over PWM or CAN bus.
 
-## Target Platforms
+The board also provides an auxiliary serial port and a small GPIO expansion header for user peripherals.
 
-- **Ackermann steering** — 2 channels: throttle ESC + steering servo
-- **Differential drive** — 2 channels: left motor + right motor
-- **Mecanum/omni wheels** — 4 channels: one motor per wheel
+### Target platforms
 
-## MCU
-
-**Module:** ESP32-S3-WROOM-1-N16R8
-
-| Parameter | Value |
+| Platform | Actuator channels |
 |---|---|
-| CPU | Dual-core Xtensa LX7 @ 240 MHz |
-| SRAM | 512 KB |
-| PSRAM | 8 MB (OPI) |
-| Flash | 16 MB |
-| USB | Native USB OTG 1.1 (GPIO19, GPIO20 — fixed) |
-| WiFi | 802.11 b/g/n, 2.4 GHz |
-| BLE | 5.0 |
-| Antenna | U.FL connector (external antenna variant) |
-| Temp range | -40 to +85 °C |
+| Ackermann steering | 2: throttle ESC + steering servo |
+| Differential drive | 2: left motor + right motor |
+| Mecanum / omni wheels | 4: one motor per wheel |
 
-**Note:** The N16R8 module uses Octal SPI for flash/PSRAM, consuming GPIO26-GPIO37 internally. These GPIOs are not available. Of the 33 GPIOs broken out on the module, 29 are usable (25 safe + 4 strapping pins usable with care).
+### Use case 1: RC platform conversion
 
-# System Architecture
-
-## Use Case 1: RC platform conversion
+An existing RC vehicle keeps its servo and ESC. The board sits between the receiver and the actuators.
 
 ```
                                          ┌─────────────────────────────────────┐
@@ -43,699 +29,365 @@ RC Transmitter ─radio─▶ RC Receiver ───────▶ RC In        
                                          │                      PWM Out ch3 ───────▶ Aux 1/M3
                                          │                      PWM Out ch4 ───────▶ Aux 2/M4
                                          │                                     │
-                         ROS2 Master ◀─────▶ USB (OTG)                         │
+                         ROS2 Master ◀─────▶ USB                               │
                         (RPi / Jetson)   │                                     │
                                          └─────────────────────────────────────┘
 ```
 
-## Use Case 2: New build with VESC motor controllers
+### Use case 2: New build with CAN motor drivers
+
+Motors are driven by motor drivers connected over a shared CAN bus (VESC is one example). Motor power goes from the battery directly to the drivers, not through this board.
 
 ```
                                          ┌─────────────────────────────────────┐
                                          │            ROS2-AP Board            │
                                          │                                     │      ┌──────────┐
-RC Transmitter ─radio─▶ RC Receiver ───────▶ RC In                             │  ┌──▶│ VESC #1  │──▶ Motor L
+RC Transmitter ─radio─▶ RC Receiver ───────▶ RC In                             │  ┌──▶│ Driver 1 │──▶ Motor L
                                          │  (SBUS/CRSF/PWM)  CAN Bus ─────────────┤   └──────────┘
-                                         │                    (TWAI)           │  │   ┌──────────┐
-                                         │                                     │  └──▶│ VESC #2  │──▶ Motor R
-                         ROS2 Master ◀─────▶ USB (OTG)                         │      └──────────┘
+                                         │                                     │  │   ┌──────────┐
+                                         │                                     │  └──▶│ Driver 2 │──▶ Motor R
+                         ROS2 Master ◀─────▶ USB                               │      └──────────┘
                         (RPi / Jetson)   │                                     │
-                                         │                                     │
                                          └─────────────────────────────────────┘
 ```
 
-## Detailed component diagrams
+Not all interfaces are used at once; the set depends on the build.
 
-### 1. Power System & USB
+## 2. Functional modules
 
-```mermaid
-graph LR
-    BAT["🔋 Battery<br/>7–60 V"] -->|'+ / −'| J9
+![ROS2-AP Board functional diagram](ros2-ap-functional-diagram.svg)
 
-    subgraph BOARD [" ROS2-AP Board "]
-        subgraph POWER [" Power System "]
-            J9["<b>J9</b> XT30<br/>Power In<br/>7–60 V / 30 A"]
-            RPOL["N-FET RPP<br/><i>SQJ482EP</i><br/>≥100 V V_DS"]
-            BUCK["Buck Converter<br/><i>TPS54560</i><br/>7–60 V → 5 V / 5 A"]
-            ORING["ORing Diode<br/><i>Schottky</i><br/>USB vs Buck select"]
-            LDO["LDO 3.3 V<br/><i>AMS1117-3.3</i><br/>500 mA"]
-            VDIV["Resistor Divider<br/>190 kΩ + 10 kΩ<br/>(20:1 → 0–3 V)"]
-            SJ_SERVO["<b>Solder Jumper</b><br/>Servo 5 V isolate"]
-            LED_PWR["🟢 Power LED<br/>Hardwired"]
-        end
-
-        subgraph CPU [" MCU "]
-            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 MHz<br/>16 MB Flash · 8 MB PSRAM"]
-        end
-
-        subgraph USB_IF [" USB Interface "]
-            J1["<b>J1</b> USB-C<br/>Data + 5 V dev power"]
-        end
-    end
-
-    USB_HOST["💻 ROS2 Master<br/>RPi / Jetson"] <-->|"USB CDC"| J1
-    SERVO_RAIL["Servo Rail<br/>J3–J6"]
-
-    J9 -->|"2 traces"| RPOL
-    RPOL -->|"V_BAT bus"| BUCK
-    RPOL -->|"V_BAT"| VDIV
-    VDIV -->|"ADC1_CH0<br/>GPIO1"| MCU
-    BUCK -->|"5 V"| ORING
-    J1 -->|"5 V_USB"| ORING
-    ORING -->|"5 V rail"| LDO
-    ORING -->|"5 V rail"| LED_PWR
-    ORING -.->|"5 V via SJ"| SJ_SERVO
-    SJ_SERVO -->|"5 V servo rail"| SERVO_RAIL
-    LDO -->|"3.3 V rail"| MCU
-    J1 <-->|"USB D±<br/>GPIO19 GPIO20<br/>(fixed)"| MCU
-
-    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
-    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
-    classDef pwr fill:#d4ac0d,stroke:#7d6608,color:#000
-    classDef led fill:#27ae60,stroke:#1e8449,color:#fff
-    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
-    class MCU mcu
-    class J1,J9 conn
-    class RPOL,BUCK,ORING,LDO,VDIV,SJ_SERVO pwr
-    class LED_PWR led
-    class BAT,USB_HOST,SERVO_RAIL ext
-    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
-    style POWER fill:#1b1b2f,stroke:#d4ac0d,color:#e0e1dd
-    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
-    style USB_IF fill:#162447,stroke:#2e86c1,color:#e0e1dd
-```
-
-### 2. RC Input & PWM Actuator Output
-
-```mermaid
-graph LR
-    RC_RX["📡 RC Receiver"] -->|"Signal"| J2
-
-    subgraph BOARD [" ROS2-AP Board "]
-        subgraph RC_IN [" RC Input "]
-            J2["<b>J2a–J2d</b><br/>4× JR 3-pin<br/>RC Input"]
-            DIP["<b>DIP Switch</b> 2-bit<br/>RC Mode Select<br/>00=SBUS 01=CRSF<br/>10=PWM 11=Rsvd"]
-        end
-
-        subgraph CPU [" MCU "]
-            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 MHz<br/>16 MB Flash · 8 MB PSRAM"]
-        end
-
-        subgraph PWM_OUT [" PWM Actuator Output "]
-            J3["<b>J3</b> JR 3-pin<br/>PWM ch1"]
-            J4["<b>J4</b> JR 3-pin<br/>PWM ch2"]
-            J5["<b>J5</b> JR 3-pin<br/>PWM ch3"]
-            J6["<b>J6</b> JR 3-pin<br/>PWM ch4"]
-        end
-    end
-
-    SERVO1["Servo / ESC #1"]
-    SERVO2["Servo / ESC #2"]
-    SERVO3["Aux / Motor #3"]
-    SERVO4["Aux / Motor #4"]
-
-    J2 -->|"4 traces<br/>GPIO4–7<br/>(UART1 / RMT)"| MCU
-    DIP -->|"2 traces<br/>GPIO21 GPIO46"| MCU
-
-    MCU -->|"MCPWM0<br/>GPIO2"| J3
-    MCU -->|"MCPWM0<br/>GPIO11"| J4
-    MCU -->|"MCPWM1<br/>GPIO12"| J5
-    MCU -->|"MCPWM1<br/>GPIO13"| J6
-    J3 -->|"PWM"| SERVO1
-    J4 -->|"PWM"| SERVO2
-    J5 -->|"PWM"| SERVO3
-    J6 -->|"PWM"| SERVO4
-
-    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
-    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
-    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
-    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
-    class MCU mcu
-    class J2,J3,J4,J5,J6 conn
-    class DIP ctrl
-    class RC_RX,SERVO1,SERVO2,SERVO3,SERVO4 ext
-    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
-    style RC_IN fill:#162447,stroke:#e67e22,color:#e0e1dd
-    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
-    style PWM_OUT fill:#162447,stroke:#2e86c1,color:#e0e1dd
-```
-
-### 3. CAN Bus
-
-```mermaid
-graph LR
-    subgraph BOARD [" ROS2-AP Board "]
-        subgraph CPU [" MCU "]
-            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 MHz<br/>16 MB Flash · 8 MB PSRAM"]
-        end
-
-        subgraph CAN_IF [" CAN Bus "]
-            CAN_TX["CAN Transceiver<br/><i>SN65HVD230</i><br/>3.3 V, 1 Mbps"]
-            J7["<b>J7</b> JST-GH 4-pin<br/>CAN Bus"]
-        end
-    end
-
-    VESC["VESC Controllers<br/>(CAN multi-drop)"]
-
-    MCU -->|"TWAI_TX<br/>GPIO9"| CAN_TX
-    CAN_TX -->|"TWAI_RX<br/>GPIO10"| MCU
-    CAN_TX <-->|"CANH / CANL<br/>+ 5 V + GND"| J7
-    J7 <-->|"CAN"| VESC
-
-    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
-    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
-    classDef ic fill:#7d3c98,stroke:#512e5f,color:#fff
-    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
-    class MCU mcu
-    class J7 conn
-    class CAN_TX ic
-    class VESC ext
-    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
-    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
-    style CAN_IF fill:#1b1b2f,stroke:#7d3c98,color:#e0e1dd
-```
-
-### 4. Serial Port (UART2)
-
-```mermaid
-graph LR
-    subgraph BOARD [" ROS2-AP Board "]
-        subgraph CPU [" MCU "]
-            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 MHz<br/>16 MB Flash · 8 MB PSRAM"]
-        end
-
-        subgraph SERIAL_IF [" Serial Port "]
-            MAX3232["RS-232 Transceiver<br/><i>MAX3232 / SP3232</i>"]
-            MAX485["RS-485 Transceiver<br/><i>MAX485 / SP3485</i>"]
-            JUMPER["<b>Pin Jumper</b> 3-pos<br/>Serial Mode Select<br/>TTL / RS-232 / RS-485"]
-            SJ_485["<b>Solder Jumper</b><br/>RS-485 120 Ω term"]
-            J8["<b>J8</b> JST-GH 5-pin<br/>Serial Port"]
-        end
-    end
-
-    SER_DEV["Serial Device<br/>GPS / Modbus / …"]
-
-    MCU -->|"UART2_TX<br/>GPIO17"| MAX3232
-    MCU -->|"UART2_TX<br/>GPIO17"| MAX485
-    MCU -->|"UART2_RX<br/>GPIO18"| MAX3232
-    MCU -->|"UART2_RX<br/>GPIO18"| MAX485
-    MCU -->|"DE/RE<br/>GPIO8"| MAX485
-    MAX3232 ---|"TX / RX"| JUMPER
-    MAX485 ---|"A / B"| JUMPER
-    MCU -.->|"TTL direct"| JUMPER
-    JUMPER -->|"selected"| J8
-    SJ_485 -.-|"120 Ω term"| J8
-    J8 <-->|"Serial"| SER_DEV
-
-    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
-    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
-    classDef ic fill:#7d3c98,stroke:#512e5f,color:#fff
-    classDef pwr fill:#d4ac0d,stroke:#7d6608,color:#000
-    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
-    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
-    class MCU mcu
-    class J8 conn
-    class MAX3232,MAX485 ic
-    class SJ_485 pwr
-    class JUMPER ctrl
-    class SER_DEV ext
-    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
-    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
-    style SERIAL_IF fill:#1b1b2f,stroke:#7d3c98,color:#e0e1dd
-```
-
-### 5. GPIO Breakout, Buttons & LEDs
-
-```mermaid
-graph LR
-    subgraph BOARD [" ROS2-AP Board "]
-        subgraph CPU [" MCU "]
-            MCU["<b>ESP32-S3-WROOM-1-N16R8</b><br/>Dual-core LX7 @ 240 MHz<br/>16 MB Flash · 8 MB PSRAM"]
-        end
-
-        subgraph GPIO_IF [" GPIO Breakout "]
-            J10["<b>J10</b> 2×5 header<br/>7 GPIOs + 3.3 V + 5 V + GND"]
-        end
-
-        subgraph HMI [" Buttons & LEDs "]
-            BTN_RST["<b>RESET</b> Button<br/>EN pin (10 kΩ↑ + 100 nF)"]
-            BTN_BOOT["<b>BOOT</b> Button<br/>GPIO0 (10 kΩ↑ + 100 nF)"]
-            LED_TXRX["🔵 TX/RX LED<br/>GPIO42"]
-            LED_STAT["🔴🟢 Status LED<br/>Bi-color · GPIO47"]
-        end
-    end
-
-    USER_IO["User Peripherals<br/>I²C / SPI / ADC / …"]
-
-    MCU -->|"7 GPIOs<br/>GPIO14–16<br/>GPIO38–41"| J10
-    J10 --> USER_IO
-    BTN_RST -->|"EN"| MCU
-    BTN_BOOT -->|"GPIO0"| MCU
-    MCU -->|"GPIO42"| LED_TXRX
-    MCU -->|"GPIO47"| LED_STAT
-
-    classDef mcu fill:#1a5276,stroke:#154360,color:#fff,stroke-width:3px
-    classDef conn fill:#2e86c1,stroke:#1b4f72,color:#fff
-    classDef ctrl fill:#e67e22,stroke:#a04000,color:#fff
-    classDef led fill:#27ae60,stroke:#1e8449,color:#fff
-    classDef ext fill:#95a5a6,stroke:#7f8c8d,color:#000
-    class MCU mcu
-    class J10 conn
-    class BTN_RST,BTN_BOOT ctrl
-    class LED_TXRX,LED_STAT led
-    class USER_IO ext
-    style BOARD fill:#0d1b2a,stroke:#1b263b,color:#e0e1dd,stroke-width:2px
-    style CPU fill:#0a2239,stroke:#1a5276,color:#e0e1dd,stroke-width:2px
-    style GPIO_IF fill:#162447,stroke:#2e86c1,color:#e0e1dd
-    style HMI fill:#1b1b2f,stroke:#27ae60,color:#e0e1dd
-```
-
-## Full board connections — simplified ASCII view
-
-Not all interfaces are used simultaneously — the set depends on the build configuration.
-
-```
-                              ┌─────────────────────────────────────────────────────┐
-                              │          ROS2-AP Board (ESP32-S3)                   │
-                              │                                                     │
-                              │ SBUS/CRSF/PWM In             PWM ch1-ch4            │      Servos / ESCs
-RC Receiver ────────────────────▶                                      ──────────────────▶ (drive motors)
-                              │ (UART1/RMT) [J2a-d]          [J3-J6]                │
-                              │                                                     │
-                              │ USB OTG                                             │      VESC motor
-ROS2 Master   ◀─────────────────▶                           CAN Bus (TWAI) ──────────────▶ controllers
-(RPi / Jetson)                │ (CDC serial) [J1]           [J7]                    │
-                              │                                                     │
-                              │ Serial Port (UART2)                                 │
-Serial Device ◀─────────────────▶                           GPIO Breakout ───────────────▶ (7 GPIOs)
-(GPS/Modbus/…)                │ (TTL/232/485) [J8]          [J10]                   │
-                              │                                                     │
-                              │ XT30 Power In                                       │
-Battery  ───────────────────────▶                                                   │
-(7-60V)                       │ [J9]                                                │
-                              │                                                     │
-                              │ 5V also via USB-C [J1]                              │
-                              │ (dev / bench power)                                 │
-                              │                                                     │
-                              │ Internal: MUX logic, DIP switch (RC mode),          │
-                              │ pin jumper (serial mode), 2x status LEDs,           │
-                              │ RESET + BOOT buttons, ADC (V_BAT),                  │
-                              │ Buck (7-60V to 5V), LDO (3.3V)                      │
-                              │                                                     │
-                              └─────────────────────────────────────────────────────┘
-```
-
-# Interfaces
-
-## RC Input — SBUS / CRSF / PWM
-
-Three protocols supported, one active at a time, selected by 2-bit DIP switch:
-
-| Protocol | Electrical | Baud / Frequency | Wires | Peripheral |
-|---|---|---|---|---|
-| SBUS | Inverted UART | 100 kbaud | 1 (RX only) | UART1 (HW inversion) |
-| CRSF | UART | 420 kbaud | 2 (TX + RX) | UART1 |
-| PWM Input | 50-400 Hz pulse, 1-2 ms | — | Up to 4 | RMT (4 RX channels, 12.5 ns resolution) |
-
-### DIP Switch Encoding
-
-| DIP [1:0] | Mode | Active Pins |
+| # | Module | Role |
 |---|---|---|
-| `00` | SBUS | GPIO4 |
-| `01` | CRSF | GPIO4, GPIO5 |
-| `10` | PWM Input | GPIO4, GPIO5, GPIO6, GPIO7 |
-| `11` | Reserved | — |
+| M1 | Controller | Runs the firmware |
+| M2 | Host link | Connection to the ROS2 master |
+| M3 | RC input | Manual-control command source |
+| M4 | PWM actuator output | Drives servos and ESCs |
+| M5 | CAN actuator output | Drives motor drivers connected over CAN bus |
+| M6 | Auxiliary serial | User serial device |
+| M7 | GPIO expansion | User peripherals |
+| M8 | Power | Battery input, logic rails, servo power, lidar power, battery sensing |
+| M9 | On-board service and configuration | Status indicators, reset, interface mode selectors |
+| M10 | Command arbitration and failsafe | Chooses the active command source; defines safe behaviour |
+| M11 | Accessory bus | Robot-level indicators and controls as separate CAN nodes |
 
-### Shared GPIO Scheme
+Each module below lists its purpose, its external interfaces, its requirements, and constraints the electrical design must respect.
 
-4 data GPIOs are shared between UART1 and RMT via ESP32-S3 GPIO matrix (runtime reassignment):
+### M1 — Controller
 
-| Physical GPIO | SBUS Mode | CRSF Mode | PWM Input Mode | Connector |
-|---|---|---|---|---|
-| GPIO4 | UART1_RX (inverted) | UART1_RX | RMT_RX_CH0 | J2a signal |
-| GPIO5 | unused | UART1_TX | RMT_RX_CH1 | J2b signal |
-| GPIO6 | unused | unused | RMT_RX_CH2 | J2c signal |
-| GPIO7 | unused | unused | RMT_RX_CH3 | J2d signal |
+**Purpose:** A single microcontroller that runs the firmware: protocol handling for every interface, command arbitration (M10) and the micro-ROS client.
 
-**GPIO count:** 4 data + 2 DIP switch = 6 GPIOs total.
+**Requirements:**
 
-## PWM Actuator Output
+- The MCU is not fixed yet. It must provide, at the same time:
+  - a USB device interface (M2);
+  - one serial port for RC input, including SBUS framing (M3);
+  - four pulse-width capture inputs (M3, PWM mode);
+  - four PWM outputs with servo-grade timing resolution (M4);
+  - one CAN 2.0 controller (M5), and a second one if the accessory bus (M11) is a separate bus;
+  - one serial port for the auxiliary serial interface (M6);
+  - one analogue input for battery voltage (M8);
+  - general-purpose pins for M7, M9, the lidar power switch (M8) and the M10 heartbeat and cut-off status.
+- It must be able to run a micro-ROS client.
+- **Timekeeping:**
+  - The controller keeps its clock synchronised to the ROS2 master over the host link (M2). Synchronisation repeats periodically while the link is up, not only at power-on, to correct clock drift.
+  - Target accuracy relative to the master is about 1 ms.
+  - Data is timestamped when it is acquired, using a local hardware timer, and converted to master time. It is not timestamped on arrival at the master.
+  - Before the first successful synchronisation, data is either not published or is marked as unsynchronised.
+  - No real-time clock (RTC) or backup battery is required. The board does not need to know the time when no master is connected.
+  - The MCU must have a hardware timer with edge-capture capability available for an external time pulse (see M7).
+- Wireless (WiFi / Bluetooth) is not required and is not used.
+- A debug/console access point for firmware development must be available (it may share the USB port or be a separate header or test pads).
+- Firmware must be updatable over the host USB port without opening an enclosure or using a programmer.
 
-4 channels, standard servo/ESC PWM signal.
+**Constraints:**
 
-| Parameter | Value |
+- Pin assignment is left to the electrical engineer. The final pin map must be documented and handed to firmware.
+
+### M2 — Host link
+
+**Purpose:** The data connection to the ROS2 master (Raspberry Pi, Jetson or similar).
+
+**External interface:** One USB port, board as USB device.
+
+**Requirements:**
+
+- Carries a serial (CDC) stream for micro-ROS.
+- Carries time synchronisation between the master and the controller (see M1).
+- Used for firmware update (see M1).
+- Can power the board on its own for development and bench work, with actuators unpowered (see M8).
+
+**Constraints:**
+
+- The board must never feed power back into the USB host.
+- The port must withstand normal handling (ESD) and hot-plugging.
+
+### M3 — RC input
+
+**Purpose:** Receives manual-control commands from a standard RC receiver.
+
+**External interface:** Signal, +5 V and ground for the receiver. Up to four signal lines.
+
+**Requirements:**
+
+- Three protocols, one active at a time:
+
+  | Protocol | Signal lines | Notes |
+  |---|---|---|
+  | SBUS | 1 (receive only) | Inverted serial, 100 kbaud |
+  | CRSF | 2 (transmit + receive) | Serial, 420 kbaud |
+  | PWM | up to 4 (one per channel) | 50–400 Hz, 1–2 ms pulses |
+
+- The active protocol is selected by the user on the board, without reflashing (see M9).
+- The board powers the receiver from its 5 V rail.
+
+**Constraints:**
+
+- Signal inputs must tolerate 5 V logic levels from the receiver.
+- A servo-style connector pinout (signal / +5 V / ground) is preferred so standard receiver leads plug in directly.
+
+### M4 — PWM actuator output
+
+**Purpose:** Sends position or speed commands to servos and ESCs. The target servos are high-voltage types (36–42 V supply) with a standard servo control signal.
+
+**External interface:** Four signal outputs, each with signal and ground. Servo power is a separate output (see M8).
+
+**Requirements:**
+
+- Four independent channels, standard servo signal: 50–400 Hz, 1–2 ms pulse.
+- Signal levels must be accepted by common servos and ESCs.
+- Servo power is not carried on the signal connectors. It comes from the servo power output of M8.
+
+**Constraints:**
+
+- Outputs pass through the hardware cut-off defined in M10: no pulses unless the controller is running and healthy.
+- The servo power voltage (36–42 V) must never appear on a connector that a standard 5 V servo or an RC receiver lead can plug into.
+- If servo-style three-pin connectors are used for the signals, the centre pin is left unconnected, so an ESC's 5 V BEC output is not tied to anything on the board.
+
+### M5 — CAN actuator output
+
+**Purpose:** Commands motor drivers connected over CAN bus and reads their telemetry. The board is not tied to one driver family; the message protocol of a given driver is handled in firmware.
+
+**External interface:** CAN high, CAN low, ground.
+
+**Requirements:**
+
+- CAN 2.0, up to 1 Mbit/s.
+- Multi-drop bus with at least four motor-driver nodes.
+- Bus termination on the board that the user can enable or disable.
+
+**Constraints:**
+
+- CAN transmission passes through the hardware cut-off defined in M10. Receiving may stay active.
+- The motor drivers are normally powered from the same battery as this board; the design must account for the shared ground and for electrical noise from the drivers.
+
+### M6 — Auxiliary serial
+
+**Purpose:** A general serial port for a user device (GPS, Modbus device, other controller).
+
+**External interface:** One port with data lines, power and ground.
+
+**Requirements:**
+
+- Three physical layers, one active at a time, selected by the user on the board without soldering:
+
+  | Mode | Signals |
+  |---|---|
+  | TTL (3.3 V logic) | TX, RX |
+  | RS-232 | TX, RX |
+  | RS-485 (half-duplex) | A, B |
+
+- RS-485 direction is controlled by the controller.
+- RS-485 termination that the user can enable or disable.
+- The port supplies 5 V and 3.3 V to the attached device.
+
+**Constraints:**
+
+- Only the selected physical layer may drive the connector and the controller's receive line; the unselected ones must not interfere.
+
+### M7 — GPIO expansion
+
+**Purpose:** Uncommitted pins for user-defined peripherals.
+
+**External interface:** One header with seven GPIO pins, 3.3 V, 5 V and ground.
+
+**Requirements:**
+
+- Seven controller pins, usable as digital input or output.
+- The set should allow at least one I²C bus and one SPI bus, and at least two analogue inputs.
+- At least one pin supports hardware timer edge capture, so that a GNSS receiver's pulse-per-second (PPS) output can be timestamped precisely. Using PPS is optional and is a firmware feature; the hardware only has to make it possible.
+- The header documents which pin supports which function.
+
+### M8 — Power
+
+**Purpose:** Powers the board, the servos and the lidar from the robot's battery, and the board's logic from USB during development.
+
+**External interface:** Battery input, a servo power output and a lidar power output (two poles each). USB power comes through M2.
+
+![M8 power diagram](ros2-ap-power-diagram.svg)
+
+M8 consists of five blocks. The three supply blocks are separate so that servo and lidar load cannot disturb the logic rails.
+
+| Block | Function |
 |---|---|
-| Channels | 4 (ch1-ch4) |
-| Signal | 50-400 Hz, 1-2 ms pulse |
-| Peripheral | MCPWM (2 groups × 3 timers × 2 operators = 12 available) |
-| GPIOs | 4 |
+| Input protection | Protects everything downstream from the battery input |
+| Logic power | 5 V and 3.3 V rails for the board's own electronics and low-power attached devices |
+| Servo power | Supply output for the high-voltage servos driven by M4 |
+| Lidar power | Switched supply output for a lidar |
+| Battery voltage sensing | Battery voltage measurement for the controller |
 
-## CAN Bus
+**Battery input and input protection:**
 
-| Parameter | Value |
+- Input range 7–60 V (2S LiPo up to 13S Li-ion). The target battery is 48 V nominal (13S, 39–55 V).
+- Protected against reverse battery connection.
+- Tolerates the voltage spikes and noise of a battery shared with motor controllers (regenerative braking, load dump).
+- Tolerates hot-plugging the battery at 48 V.
+
+**Logic power:**
+
+- Rails: 5 V and 3.3 V (or whatever the chosen MCU needs).
+- Sources: the battery, or USB 5 V with no battery. Both may be connected at the same time, in any order.
+- With USB only, the board has full logic function.
+- Rails stay in regulation in both battery and USB-only operation, and during servo and lidar load steps.
+- Load estimate (to be refined once the MCU is chosen):
+
+  | Consumer | Typical | Peak |
+  |---|---|---|
+  | Controller | 250 mA | 500 mA |
+  | RC receiver | 50 mA | 100 mA |
+  | CAN and serial interfaces | 70 mA | 105 mA |
+  | LEDs | 20 mA | 40 mA |
+  | GPIO expansion and serial-port devices | 50 mA | 150 mA |
+  | **Total** | **~440 mA** | **~0.9 A** |
+
+**Servo power:**
+
+- A supply output for the servos, within their 36–42 V rating.
+- Must hold the output inside that range across the whole target battery range (39–55 V). A low battery is below 42 V and a full one is above it, so the battery cannot simply be passed through.
+- Output current is open (see open questions).
+- Runs from the battery only. Below the battery voltage needed to hold the output in range, the output switches off cleanly; it must not sag.
+- An overload or short circuit on the output must not disturb the logic rails.
+- Tolerates energy fed back by the servos when they brake or are back-driven.
+
+**Lidar power:**
+
+- A supply output for a Livox Mid-360 lidar. The lidar's data connection (Ethernet) goes to the ROS2 master, not to this board.
+- 12 V nominal. The lidar accepts 9–27 V.
+- At least 1.5 A continuous. The lidar draws about 6.5 W in normal operation and up to about 14 W while heating itself in the cold; the engineer must confirm these figures and the start-up current against the Livox manual.
+- Runs from the battery only, across the whole target battery range.
+- The controller can switch the output on and off, so the ROS2 master can stop the lidar to save power.
+- An overload or short circuit on the output must not disturb the logic rails.
+
+**Battery voltage sensing:**
+
+- The controller measures battery voltage across the full input range, accurate enough for a low-battery warning (about ±2 %).
+
+**Power indication:** see M9.
+
+### M9 — On-board service and configuration
+
+**Purpose:** The minimum needed on the board itself to bring it up, service it and configure its interfaces. Robot-level indicators and controls (lights, buttons, displays) are not on this board; they are separate nodes on the accessory bus (M11).
+
+**Requirements:**
+
+| Element | Function |
 |---|---|
-| Controller | ESP32-S3 built-in TWAI (CAN 2.0) |
-| Transceiver | External — SN65HVD230 or MCP2551 |
-| GPIOs | 2 (TX + RX) |
-| Primary use | VESC motor controllers (multi-drop, unique IDs) |
+| Power indicator | Board is powered. Independent of firmware. |
+| Status indicator | Two states at least: healthy (heartbeat) and fault |
+| Reset button | Restarts the controller |
+| Firmware-update control | Whatever the chosen MCU needs to enter update mode (for example a boot button), if anything |
+| RC mode selector | Selects SBUS / CRSF / PWM (M3); one spare position reserved |
+| Serial mode selector | Selects TTL / RS-232 / RS-485 (M6) |
+| Termination selectors | CAN (M5, M11) and RS-485 (M6) termination |
 
-## Serial Port (UART2 — TTL / RS-232 / RS-485)
+**Constraints:**
 
-Selectable physical layer via pin jumper header. All three transceiver circuits are populated on PCB; jumper routes one to connector J8.
+- The RC mode selector must not interfere with the controller's start-up or firmware-update mode in any position.
+- No other indicators or user controls are placed on the board.
 
-| Mode | Transceiver IC | Electrical |
+### M11 — Accessory bus
+
+**Purpose:** Connects robot-level indicators and controls to the board as separate CAN nodes, in the way automotive body electronics are built. Examples: a stop-light or signal-light module, a status beacon, a button panel, a display. This replaces dedicated pins on the board for such functions; adding a function means adding a node, not changing the board.
+
+**External interface:** CAN high, CAN low, ground. Whether the interface also supplies power to the nodes is open.
+
+**Requirements:**
+
+- CAN 2.0, multi-drop, at least eight accessory nodes.
+- Bus termination on the board that the user can enable or disable.
+- The controller publishes its state on the bus (for example: active command source, fault, braking, battery level) and receives inputs from nodes (for example: button presses).
+- The controller sends a periodic heartbeat on the bus. Accessory nodes are expected to fall back to a defined default state on their own when the heartbeat stops.
+- Accessory-bus transmission is not blocked by the M10 cut-off, so the board can still signal a fault state.
+
+**Constraints:**
+
+- A fault on the accessory bus or in any accessory node must not disturb motor control (M5).
+
+**Open:** whether the accessory bus is a second, physically separate CAN bus or shares the motor-driver bus of M5; the message protocol; node power. See open questions.
+
+### M10 — Command arbitration and failsafe
+
+**Purpose:** Decides which command source drives the actuators, and what happens when something fails. This is mostly firmware, but it sets hardware requirements.
+
+**Requirements (firmware):**
+
+- RC has priority: the operator can take control from the ROS2 master at any time using the transmitter.
+- If the active source stops sending valid commands, the actuators are commanded to a safe state (stop) within a defined timeout.
+- If the RC link is lost, the board reports it to the ROS2 master and applies a configurable policy (stop, or continue under ROS control).
+
+**Requirements (hardware):**
+
+- A watchdog restarts the controller if the firmware hangs.
+- **Hardware-forced safe state:** an output cut-off circuit, independent of the firmware, monitors a heartbeat signal from the controller. If the heartbeat stops, the circuit itself blocks all PWM output pulses and blocks CAN transmission from the board. Actuators then stop through their own signal-loss timeout.
+- The cut-off is also active whenever the controller is unpowered, in reset or in firmware-update mode, so the outputs are safe by default and are released only by a running, healthy firmware.
+- The cut-off must not be defeatable by a single firmware fault, such as a pin stuck high or low; the heartbeat must be a changing signal, not a static level.
+- The controller can read the cut-off state, and the status indicator (M9) shows it as a fault.
+- The cut-off time from heartbeat loss to outputs blocked is at most 100 ms (provisional).
+
+**Open:** whether an emergency-stop input is needed. If so, it would trigger the same cut-off circuit. See open questions.
+
+## 3. External interfaces — summary
+
+Connector types are chosen by the electrical engineer. The table fixes the signals each interface must expose.
+
+| Interface | Module | Signals |
 |---|---|---|
-| TTL (3.3V) | None (direct) | 3.3V logic, TX + RX |
-| RS-232 | MAX3232 / SP3232 | ±3-12V, TX + RX |
-| RS-485 | MAX485 / SP3485 | Differential A + B (half-duplex) |
-
-### Signal Routing
-
-```
-ESP32-S3 UART2
-    │
-    ├─ TX ──┬── [direct] ─────────────────── TTL TX  (3.3V)
-    │       ├── [MAX3232 T_IN → T_OUT] ───── RS-232 TX (±12V)
-    │       └── [MAX485 DI] ──────────────── RS-485 A/B (via DE)
-    │            Selected by pin jumper
-    │
-    ├─ RX ──┬── [direct] ─────────────────── TTL RX  (3.3V)
-    │       ├── [MAX3232 R_OUT ← R_IN] ───── RS-232 RX (±12V)
-    │       └── [MAX485 RO] ──────────────── RS-485 A/B (via RE)
-    │            Selected by pin jumper
-    │
-    └─ DE/RE GPIO ──▶ MAX485 DE + RE pins (active only in RS-485 mode)
-```
-
-### RS-485 Direction Control
-
-DE and RE pins tied together, driven by dedicated GPIO:
-- **High** → transmit (driver enabled)
-- **Low** → receive (receiver enabled)
-
-**GPIO count:** 2 (UART2 TX + RX) + 1 (DE/RE) = 3 GPIOs. Pin jumper requires no GPIO.
-
-## USB OTG
-
-| Parameter | Value |
-|---|---|
-| Function | ROS2 master link (USB CDC serial via micro-ROS) + firmware flashing |
-| GPIOs | 2 (GPIO19, GPIO20 — fixed) |
-| Speed | USB 1.1 Full Speed (12 Mbps) |
-
-# GPIO Budget
-
-| # | Interface | GPIOs | Notes |
-|---|---|---|---|
-| 1 | USB OTG | 2 | GPIO19, GPIO20 (fixed) |
-| 2 | UART0 (debug) | 2 | GPIO43, GPIO44 (fixed) |
-| 3 | RC input data lines | 4 | Shared UART1/RMT via GPIO matrix |
-| 4 | RC mode select (DIP switch) | 2 | GPIO21 + GPIO46 (input-only strapping) |
-| 5 | UART2 (serial port) | 2 | TX + RX through transceiver |
-| 6 | RS-485 DE/RE | 1 | MAX485 direction control |
-| 7 | CAN bus (TWAI) | 2 | TX + RX to transceiver |
-| 8 | PWM actuator outputs | 4 | ch1-ch4 |
-| 9 | LED TX/RX | 1 | USB activity |
-| 10 | LED Status | 1 | Bi-color LED |
-| 11 | ADC battery voltage | 1 | Resistor divider input |
-| | **Total allocated** | **22** | |
-| | **Available on module** | **29** | 25 safe + 4 strapping |
-| | **GPIO breakout (J10)** | **7** | Uncommitted — user-defined I/O |
-
-## MCU Pin Assignment
-
-Recommended GPIO-to-function mapping. ESP32-S3 GPIO matrix allows runtime remapping of UART, MCPWM, RMT, TWAI, I2C, and SPI to any GPIO — only USB (GPIO19/20) is physically fixed. The assignments below are chosen to avoid strapping pin conflicts and ADC2/WiFi contention.
-
-**Strapping pins** (active during boot only, safe for general use after boot):
-- GPIO0 — boot mode select (1=normal, 0=download). Used for BOOT button.
-- GPIO3 — JTAG signal source (default high=disabled). Leave unloaded or pull high.
-- GPIO45 — VDD_SPI voltage (must be low for 3.3V on N16R8). Pull low externally.
-- GPIO46 — boot log verbosity (input-only). Safe for DIP switch.
-
-**ADC note:** ADC2 (GPIO11-20) cannot operate while WiFi is active. Battery voltage sensing uses ADC1 (GPIO1-10).
-
-| GPIO | Board Function | Dir | Peripheral | Connector / Component |
-|---|---|---|---|---|
-| GPIO0 | BOOT button | In | Strapping | Tactile switch (10k pull-up, 100nF) |
-| GPIO1 | ADC battery voltage | In | ADC1_CH0 | Resistor divider from V_BAT |
-| GPIO2 | PWM ch1 | Out | MCPWM0 | J3 signal |
-| GPIO3 | (reserved) | — | Strapping | NC — pull high (10k) to disable JTAG |
-| GPIO4 | RC data A | I/O | UART1_RX / RMT_CH0 | J2a signal |
-| GPIO5 | RC data B | I/O | UART1_TX / RMT_CH1 | J2b signal |
-| GPIO6 | RC data C | In | RMT_CH2 | J2c signal |
-| GPIO7 | RC data D | In | RMT_CH3 | J2d signal |
-| GPIO8 | RS-485 DE/RE | Out | GPIO | MAX485 DE+RE (active in RS-485 mode) |
-| GPIO9 | CAN TX | Out | TWAI_TX | CAN transceiver TXD → J7 |
-| GPIO10 | CAN RX | In | TWAI_RX | CAN transceiver RXD → J7 |
-| GPIO11 | PWM ch2 | Out | MCPWM0 | J4 signal |
-| GPIO12 | PWM ch3 | Out | MCPWM1 | J5 signal |
-| GPIO13 | PWM ch4 | Out | MCPWM1 | J6 signal |
-| GPIO14 | GPIO breakout 1 | I/O | User-defined | J10 pin 1 |
-| GPIO15 | GPIO breakout 2 | I/O | User-defined | J10 pin 2 |
-| GPIO16 | GPIO breakout 3 | I/O | User-defined | J10 pin 3 |
-| GPIO17 | UART2 TX | Out | UART2_TX | Serial transceiver TX path → J8 |
-| GPIO18 | UART2 RX | In | UART2_RX | Serial transceiver RX path → J8 |
-| GPIO19 | USB D− | I/O | USB_OTG | J1 USB-C (fixed — not remappable) |
-| GPIO20 | USB D+ | I/O | USB_OTG | J1 USB-C (fixed — not remappable) |
-| GPIO21 | DIP switch bit 1 | In | GPIO | DIP switch (RC mode select) |
-| GPIO26-37 | — | — | Octal SPI | Internal flash/PSRAM (N16R8) — not available |
-| GPIO38 | GPIO breakout 4 | I/O | User-defined | J10 pin 4 |
-| GPIO39 | GPIO breakout 5 | I/O | User-defined | J10 pin 5 |
-| GPIO40 | GPIO breakout 6 | I/O | User-defined | J10 pin 6 |
-| GPIO41 | GPIO breakout 7 | I/O | User-defined | J10 pin 7 |
-| GPIO42 | LED TX/RX | Out | GPIO | Blue LED (USB activity) |
-| GPIO43 | UART0 TX | Out | UART0_TX | Debug console (fixed by convention) |
-| GPIO44 | UART0 RX | In | UART0_RX | Debug console (fixed by convention) |
-| GPIO45 | (reserved) | — | Strapping | NC — pull low (10k) for 3.3V VDD_SPI |
-| GPIO46 | DIP switch bit 0 | In | GPIO | DIP switch (RC mode select). Input-only. |
-| GPIO47 | LED Status | Out | GPIO | Bi-color LED (heartbeat / fault) |
-| GPIO48 | (reserved) | — | — | NC or test pad |
-
-**Totals:** 22 allocated + 7 breakout (J10) + 1 BOOT + 3 reserved = 33 module pins.
-
-## UART Budget
-
-| UART | Allocation |
-|---|---|
-| UART0 | Debug console / firmware flashing |
-| UART1 | RC input — SBUS or CRSF (GPIOs shared with RMT for PWM mode) |
-| UART2 | Serial port (J8) — TTL / RS-232 / RS-485 |
-
-# Connectors
-
-## Summary
-
-| Connector | Type | Pins | Purpose |
-|---|---|---|---|
-| J1 | USB-C | — | ROS2 master + 5V power + flashing |
-| J2a-J2d | 4× 3-pin JR header (2.54 mm) | 3 each | RC input (SBUS/CRSF/PWM) |
-| J3-J6 | 3-pin JR header (2.54 mm) | 3 each | PWM actuator outputs ch1-ch4 |
-| J7 | JST-GH 4-pin (1.25 mm) | 4 | CAN bus |
-| J8 | JST-GH 5-pin (1.25 mm) | 5 | Serial port (TTL/RS-232/RS-485) |
-| J9 | XT30 male | 2 | Battery power input |
-| J10 | 2×5 pin header (2.54 mm) | 10 | GPIO breakout |
-
-## J1 — USB-C
-
-USB CDC serial for ROS2 master link. Also provides:
-- 5V power input during development (from host USB)
-- Firmware flashing and debug console (UART0)
-
-When battery is connected (J9), USB provides data only. ORing circuit prevents conflict (see Power section).
-
-## J2a-J2d — RC Input (4× JR headers)
-
-Pin order: Signal / +5V / GND (JR/Hitec standard). All four headers share +5V and GND rails.
-
-| Mode | Headers Used | Signal routing |
-|---|---|---|
-| SBUS | J2a only | J2a signal → UART1_RX (inverted) |
-| CRSF | J2a + J2b | J2a signal → UART1_RX, J2b signal → UART1_TX |
-| PWM | J2a-J2d | J2a-J2d signals → RMT_RX_CH0-CH3 |
-
-2-bit DIP switch near J2a-J2d selects mode.
-
-## J3-J6 — PWM Actuator Outputs (JR headers)
-
-Pin order: Signal / +5V / GND. Four identical servo/ESC outputs.
-
-+5V servo rail on J3-J6 is connected together. Powered from board regulator or external BEC. **Solder jumper** option to isolate servo +5V rail from board +5V (prevents back-feeding from external BEC).
-
-## J7 — CAN Bus (JST-GH 4-pin)
-
-| Pin | Signal |
-|---|---|
-| 1 | +5V |
-| 2 | CANH |
-| 3 | CANL |
-| 4 | GND |
-
-## J8 — Serial Port (JST-GH 5-pin)
-
-Signals on pins 1-2 depend on physical layer selected by pin jumper:
-
-| Pin | TTL Mode | RS-232 Mode | RS-485 Mode |
-|---|---|---|---|
-| 1 | TX (3.3V) | TX (±12V) | A (differential +) |
-| 2 | RX (3.3V) | RX (±12V) | B (differential −) |
-| 3 | +5V | +5V | +5V |
-| 4 | +3.3V | — | — |
-| 5 | GND | GND | GND |
-
-**RS-485 termination:** 120 Ω solder jumper between pins 1 and 2 (A/B) for end-of-bus termination.
-
-## J9 — Battery Power Input (XT30)
-
-| Parameter | Value |
-|---|---|
-| Connector | XT30 male |
-| Input range | 7-60V (2S LiPo through 13S Li-ion) |
-| Target battery | 48V nominal (13S Li-ion, 39-55V actual) |
-| Rating | 30A continuous |
-
-Drive motor power goes directly to VESCs, not through this board.
-
-## J10 — GPIO Breakout (2×5 pin header)
-
-| Pin | Signal |
-|---|---|
-| 1-7 | GPIO 1-7 (uncommitted) |
-| 8 | +3.3V |
-| 9 | +5V |
-| 10 | GND |
-
-# On-board Components
-
-## Status LEDs
-
-| LED | Color | Function | GPIO |
-|---|---|---|---|
-| Power | Green | Board powered. Hardwired to power rail via resistor. | None |
-| TX/RX | Blue | USB communication activity | 1 |
-| Status | Red/Green | Green blink = heartbeat. Red = fault. | 1 (bi-color LED) |
-
-## Push Buttons
-
-| Button | Connection | Function |
-|---|---|---|
-| RESET | EN pin (active low, 10k pull-up to 3.3V, 100 nF decoupling) | Board reset |
-| BOOT | GPIO0 (active low, 10k pull-up to 3.3V, 100 nF decoupling) | Hold during RESET → USB download mode |
-
-GPIO0 is a strapping pin — not consumed from the application GPIO budget.
-
-## DIP Switch (2-bit)
-
-Near J2a-J2d. Selects RC input protocol (see RC Input section). 2 GPIOs, active at boot.
-
-## Pin Jumper Header (3-position)
-
-Selects serial port physical layer: TTL / RS-232 / RS-485 (see Serial Port section). No GPIO required.
-
-# Power System
-
-## Power Architecture
-
-```
-                    ┌─────────────────────────────────────────────────────┐
-                    │                  ROS2-AP Board                      │
-                    │                                                     │
- Battery ──XT30──▶  │ ─▶ Reverse polarity protection ─▶ V_BAT bus         │
- (7-60V)            │                                      │              │
-                    │                                      │              │
-                    │                                      ▼              │
-                    │                                Buck converter       │
-                    │                                (7-60V → 5V)         │
-                    │                                      │              │
-                    │                                      ▼              │
- USB-C ──────────▶  │ ─▶ 5V_USB ──▶ OR gate ──▶ 5V rail                   │
- (5V, data+power)   │                              │                      │
-                    │                    ┌─────────┤                      │
-                    │                    ▼         ▼                      │
-                    │               LDO (3.3V)  Servo rail (J3-J6)        │
-                    │                    │        (isolatable via         │
-                    │                    ▼         solder jumper)         │
-                    │              3.3V rail                              │
-                    │              (ESP32-S3, serial port, GPIO breakout) │
-                    │                                                     │
-                    │   ADC ◀── resistor divider ◀── V_BAT                │
-                    └─────────────────────────────────────────────────────┘
-```
-
-## Power Rails
-
-| Rail | Voltage | Source | Consumers |
-|---|---|---|---|
-| V_BAT | 7-60V | J9 (XT30) | ADC voltage sense only |
-| 5V | 5.0V | Buck from V_BAT, or USB 5V (ORing) | ESP32-S3, servo rail, RC receiver (J2), CAN transceiver, serial transceivers |
-| 3.3V | 3.3V | LDO from 5V | ESP32-S3 core, TTL serial, GPIO breakout peripherals |
-
-## 5V Current Budget
-
-| Consumer | Typical | Peak |
-|---|---|---|
-| ESP32-S3 module | 250 mA | 500 mA |
-| RC receiver (J2 +5V) | 50 mA | 100 mA |
-| CAN transceiver | 50 mA | 75 mA |
-| Serial transceivers (MAX3232 + MAX485) | 20 mA | 30 mA |
-| Status LEDs | 20 mA | 40 mA |
-| GPIO breakout peripherals (via 3.3V LDO) | 50 mA | 150 mA |
-| **Board total (no servos)** | **~440 mA** | **~895 mA** |
-| Servos (if on board rail) | 500 mA | 3 A+ |
-| **Board total (with servos)** | **~1 A** | **~4 A** |
-
-## Buck Converter (V_BAT → 5V)
-
-| Parameter | Specification |
-|---|---|
-| Input voltage | 7-60V |
-| Output voltage | 5.0V |
-| Output current | 3A minimum (5A recommended for servo margin) |
-| Efficiency | >85% across load range |
-| Switching frequency | 500 kHz+ |
-
-Candidate parts:
-
-| Part | Manufacturer | V_in max | I_out |
-|---|---|---|---|
-| TPS54560 | TI | 60V | 5A |
-| MP9486 | MPS | 80V | 3.5A |
-| LMR36015 | TI | 60V | 1.5A |
-
-## 3.3V LDO (5V → 3.3V)
-
-| Parameter | Specification |
-|---|---|
-| Input | 5V rail |
-| Output | 3.3V |
-| Current | 500 mA minimum |
-| Dropout | <500 mV |
-
-External LDO powers the 3.3V rail for expansion peripherals — avoids overloading the module's internal regulator.
-
-Candidate: AMS1117-3.3 or AP2112K-3.3.
-
-## USB Power ORing
-
-Schottky diode or ideal diode controller selects between USB 5V and buck converter 5V:
-
-- **Battery connected:** Buck supplies 5V. Diode prevents back-feeding USB host.
-- **USB only:** USB 5V powers board for development/flashing. Servos unavailable (insufficient current).
-- **Both connected:** Buck wins (higher voltage after diode drop).
-
-## Reverse Polarity Protection
-
-N-channel MOSFET on the low side (ground path), gate driven by V_BAT.
-
-| Parameter | Requirement |
-|---|---|
-| V_DS | ≥100V |
-| R_DS(on) | Low (minimize drop and heat) |
-| Candidate | SQJ482EP or similar |
-
-## Battery Voltage Sensing
-
-| Parameter | Value |
-|---|---|
-| Method | Resistor divider → ESP32-S3 ADC (12-bit, 0-3.3V) |
-| Divider ratio | 20:1 (190k + 10k) — maps 0-60V to 0-3V |
-| Filtering | 100 nF on ADC pin |
+| Host USB | M2 | USB data, 5 V in, ground |
+| RC input | M3 | 4× signal, +5 V, ground (servo-style pinout preferred) |
+| PWM outputs | M4 | 4× (signal, ground) |
+| Servo power | M8 | Servo supply + (36–42 V), ground |
+| CAN bus | M5 | CAN high, CAN low, ground |
+| Auxiliary serial | M6 | 2 data lines (TX/RX or A/B), +5 V, +3.3 V, ground |
+| GPIO expansion | M7 | 7× GPIO, +3.3 V, +5 V, ground |
+| Accessory bus | M11 | CAN high, CAN low, ground (node power: open) |
+| Battery input | M8 | Battery +, battery − |
+| Lidar power | M8 | Lidar supply + (12 V), ground |
+
+## 4. Deliverables expected from the electrical design
+
+- Component selection, including the MCU, against the requirements above.
+- Final pin map (MCU pin to function) for firmware.
+- Connector types and pinouts.
+- Confirmed power budget for the chosen parts.
+
+## 5. Open questions
+
+1. **MCU selection.** Not final. The leading candidate is the Baikal Electronics BE-U1000 (Baikal-U): two 200 MHz RISC-V cores plus a 100 MHz auxiliary core, USB 2.0 OTG, two CAN FD controllers, eight UARTs (two with RS-485 mode), QFN-88. A trial pin assignment against datasheet v1.4.1 shows all M1 requirements can be met at once. The fallback is the NIIET K1921VG015 (single 50 MHz RISC-V core, 1 MB flash, two classic CAN nodes, LQFP100), which also fits. To confirm before committing to the BE-U1000:
+   - Timer capture and PWM details, from the BE-U1000 Reference Manual (available on request from the vendor). The datasheet confirms the features but not the channel-level behaviour.
+   - Program memory: internal flash is 256 KB, so external flash is probably needed for micro-ROS.
+   - Boot-mode pins: five GPIOs are sampled at reset and must not be driven by external devices at that moment.
+   - Firmware update over USB uses the chip's USB boot mode, which is selected by those boot-mode pins.
+   - Inputs are not 5 V tolerant; the chip needs an external 25 MHz clock; it can draw up to 250 mA on each of two supply domains.
+   - The datasheet is marked preliminary, and availability in small quantities is unconfirmed.
+   - micro-ROS has no ready-made port; the vendor SDK provides a GCC toolchain, an RTOS and USB and CAN FD drivers to build on.
+2. **Emergency stop.** Does the board need an E-stop input that triggers the M10 cut-off? An E-stop button could also be an accessory node (M11), but then it depends on firmware; a hard-wired input to the cut-off does not.
+3. **CAN FD.** M5 specifies classic CAN 2.0. Some motor drivers use CAN FD only. The leading MCU candidate supports CAN FD on both controllers, so the remaining decision is whether to require CAN FD-rated transceivers; the fallback MCU is classic CAN only.
+4. **Accessory bus topology.** Is M11 a second, separate CAN bus, or does it share the motor-driver bus (M5)? A separate bus keeps accessory faults and traffic away from motor control and avoids clashes with the motor drivers' message protocol, but needs an MCU with two CAN controllers (or an added one). Both MCU candidates have two.
+5. **Accessory bus protocol.** Which message protocol the accessory nodes use (for example CANopen, DroneCAN/Cyphal, or a project-specific one).
+6. **Accessory node power.** Do nodes take power from the bus connector, and at what voltage and current, or are they powered separately?
+7. **Cut-off timing.** The 100 ms cut-off time in M10 is provisional.
+8. **Mechanical.** Board size, mounting and enclosure are not defined yet.
+9. **Environment.** Operating temperature range and any ingress or vibration requirements are not defined yet.
+10. **Servo power.** Which servo model, how many, and what continuous and peak current do they draw? This sets the size of the servo power block, which at 36–42 V could be the largest part of the board. If the total is large, it may be better to power the servos from a separate converter outside this board and keep only the signals here.
+11. **Servo control signal.** M4 assumes the 36–42 V servos take a standard servo PWM signal. If they are commanded over CAN or RS-485 instead, they belong on M5 or M6.
+12. **Low-voltage batteries.** The battery input range is 7–60 V, but the servo output needs roughly 39 V or more and the lidar output roughly 13 V or more. Is running on a small battery without servos (and without lidar below about 13 V) acceptable, or can the input range be narrowed to the 48 V battery?

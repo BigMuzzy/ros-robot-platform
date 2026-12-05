@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1210 680" width="1210" height="680" role="img" aria-labelledby="t d">
+  <title id="t">ROS2-AP Board functional diagram</title>
+  <desc id="d">Functional modules M1 to M11 of the ROS2-AP board and their connections to the ROS2 master, RC receiver, serial device, user peripherals, battery, servos, CAN motor drivers and CAN accessory nodes.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .t  { font-size: 13px; font-weight: 700; text-anchor: middle; }
+      .s  { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .l  { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .ext  { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.5; }
+      .if   { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.5; }
+      .ctl  { fill: #e0e7ff; stroke: #4338ca; stroke-width: 2; }
+      .safe { fill: #fee2e2; stroke: #dc2626; stroke-width: 1.5; }
+      .pwr  { fill: #fef3c7; stroke: #d97706; stroke-width: 1.5; }
+      .ui   { fill: #dcfce7; stroke: #16a34a; stroke-width: 1.5; }
+      .w    { stroke: #334155; stroke-width: 1.5; fill: none; }
+      .wr   { stroke: #dc2626; stroke-width: 1.5; fill: none; stroke-dasharray: 5 3; }
+    </style>
+  </defs>
+
+  <rect width="1210" height="680" fill="#ffffff"/>
+
+  <!-- Board outline -->
+  <rect x="220" y="20" width="780" height="600" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+  <text x="238" y="48" font-size="16" font-weight="700">ROS2-AP Board</text>
+
+  <!-- External, left -->
+  <rect class="ext" x="20" y="72" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="96">ROS2 master</text>
+  <text class="s" x="95" y="113">RPi / Jetson</text>
+
+  <rect class="ext" x="20" y="162" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="186">RC receiver</text>
+  <text class="s" x="95" y="203">manual control</text>
+
+  <rect class="ext" x="20" y="252" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="276">Serial device</text>
+  <text class="s" x="95" y="293">GPS, Modbus, …</text>
+
+  <rect class="ext" x="20" y="342" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="366">User peripherals</text>
+  <text class="s" x="95" y="383">I²C, SPI, analogue</text>
+
+  <rect class="ext" x="20" y="537" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="561">Battery</text>
+  <text class="s" x="95" y="578">7–60 V</text>
+
+  <!-- Interface modules, left -->
+  <rect class="if" x="250" y="70" width="170" height="60" rx="6"/>
+  <text class="t" x="335" y="96">M2 Host link</text>
+  <text class="s" x="335" y="113">USB device, CDC serial</text>
+
+  <rect class="if" x="250" y="160" width="170" height="60" rx="6"/>
+  <text class="t" x="335" y="186">M3 RC input</text>
+  <text class="s" x="335" y="203">SBUS / CRSF / PWM ×4</text>
+
+  <rect class="if" x="250" y="250" width="170" height="60" rx="6"/>
+  <text class="t" x="335" y="276">M6 Auxiliary serial</text>
+  <text class="s" x="335" y="293">TTL / RS-232 / RS-485</text>
+
+  <rect class="if" x="250" y="340" width="170" height="60" rx="6"/>
+  <text class="t" x="335" y="366">M7 GPIO expansion</text>
+  <text class="s" x="335" y="383">7 pins + 3.3 V + 5 V</text>
+
+  <!-- Controller -->
+  <rect class="ctl" x="470" y="70" width="180" height="330" rx="8"/>
+  <text class="t" x="560" y="98" font-size="14">M1 Controller</text>
+  <text class="s" x="560" y="116">MCU + firmware</text>
+
+  <rect class="safe" x="485" y="150" width="150" height="100" rx="6"/>
+  <text class="t" x="560" y="178">M10</text>
+  <text class="t" x="560" y="196">Command arbitration</text>
+  <text class="s" x="560" y="216">RC has priority</text>
+  <text class="s" x="560" y="232">source-loss timeouts</text>
+
+  <text class="s" x="560" y="290">micro-ROS client</text>
+  <text class="s" x="560" y="310">protocol handling</text>
+  <text class="s" x="560" y="330">watchdog</text>
+  <text class="s" x="560" y="350">battery monitoring</text>
+
+  <!-- Output cut-off -->
+  <rect class="safe" x="730" y="100" width="90" height="185" rx="6"/>
+  <text class="t" x="775" y="178">M10</text>
+  <text class="t" x="775" y="196">Output</text>
+  <text class="t" x="775" y="214">cut-off</text>
+  <text class="s" x="775" y="232">(hardware)</text>
+
+  <!-- Output modules -->
+  <rect class="if" x="850" y="105" width="130" height="70" rx="6"/>
+  <text class="t" x="915" y="130">M4 PWM output</text>
+  <text class="s" x="915" y="147">4 channels</text>
+  <text class="s" x="915" y="162">signal only</text>
+
+  <rect class="if" x="850" y="235" width="130" height="80" rx="6"/>
+  <text class="t" x="915" y="262">M5 CAN output</text>
+  <text class="s" x="915" y="279">CAN 2.0, multi-drop</text>
+  <text class="s" x="915" y="294">switchable termination</text>
+
+  <!-- External, right -->
+  <rect class="ext" x="1040" y="112" width="150" height="56" rx="6"/>
+  <text class="t" x="1115" y="136">Servos / ESCs</text>
+  <text class="s" x="1115" y="153">up to 4</text>
+
+  <rect class="ext" x="1040" y="247" width="150" height="56" rx="6"/>
+  <text class="t" x="1115" y="271">Motor drivers</text>
+  <text class="s" x="1115" y="288">on CAN bus</text>
+
+  <!-- Accessory bus -->
+  <rect class="if" x="850" y="345" width="130" height="70" rx="6"/>
+  <text class="t" x="915" y="372">M11 Accessory bus</text>
+  <text class="s" x="915" y="389">CAN, multi-drop</text>
+  <text class="s" x="915" y="404">board heartbeat</text>
+
+  <rect class="ext" x="1040" y="352" width="150" height="56" rx="6"/>
+  <text class="t" x="1115" y="376">Accessory nodes</text>
+  <text class="s" x="1115" y="393">lights, buttons, displays</text>
+
+  <path class="w" d="M652,380 H848" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <text class="l" x="750" y="374">CAN (not gated)</text>
+  <path class="w" d="M982,380 H1038" marker-start="url(#arr)" marker-end="url(#arr)"/>
+
+  <!-- User interface -->
+  <rect class="ui" x="445" y="430" width="230" height="64" rx="6"/>
+  <text class="t" x="560" y="456">M9 On-board service</text>
+  <text class="s" x="560" y="474">status LEDs · reset · mode selectors</text>
+
+  <!-- Power -->
+  <rect class="pwr" x="250" y="530" width="730" height="72" rx="6"/>
+  <text class="t" x="615" y="554">M8 Power</text>
+  <text class="s" x="615" y="573">Input protection · logic power (5 V, 3.3 V) · servo power · lidar power · battery sensing</text>
+  <text class="s" x="615" y="589">Sources: battery, or USB 5 V for bench work (servos not powered from USB)</text>
+
+  <!-- Wires: external to interface modules -->
+  <path class="w" d="M172,100 H248" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <path class="w" d="M172,190 H248" marker-end="url(#arr)"/>
+  <path class="w" d="M172,280 H248" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <path class="w" d="M172,370 H248" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <path class="w" d="M172,565 H248" marker-end="url(#arr)"/>
+
+  <rect class="ext" x="1040" y="537" width="150" height="56" rx="6"/>
+  <text class="t" x="1115" y="561">Lidar, servos</text>
+  <text class="s" x="1115" y="578">12 V · 36–42 V</text>
+  <path class="w" d="M982,565 H1038" marker-end="url(#arr)"/>
+
+  <!-- Wires: interface modules to controller -->
+  <path class="w" d="M422,100 H468" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <path class="w" d="M422,190 H468" marker-end="url(#arr)"/>
+  <path class="w" d="M422,280 H468" marker-start="url(#arr)" marker-end="url(#arr)"/>
+  <path class="w" d="M422,370 H468" marker-start="url(#arr)" marker-end="url(#arr)"/>
+
+  <!-- Wires: controller to cut-off -->
+  <path class="w" d="M652,140 H728" marker-end="url(#arr)"/>
+  <text class="l" x="690" y="134">PWM ×4</text>
+
+  <path class="wr" d="M652,185 H728" marker-end="url(#arr-red)"/>
+  <text class="l" x="690" y="179" fill="#dc2626">heartbeat</text>
+
+  <path class="wr" d="M728,215 H652" marker-end="url(#arr-red)"/>
+  <text class="l" x="690" y="229" fill="#dc2626">status</text>
+
+  <path class="w" d="M652,262 H728" marker-end="url(#arr)"/>
+  <text class="l" x="690" y="256">CAN TX</text>
+
+  <!-- Wires: cut-off to outputs -->
+  <path class="w" d="M822,140 H848" marker-end="url(#arr)"/>
+  <path class="w" d="M822,262 H848" marker-end="url(#arr)"/>
+
+  <!-- CAN RX bypasses the cut-off -->
+  <path class="w" d="M848,302 H652" marker-end="url(#arr)"/>
+  <text class="l" x="750" y="318">CAN RX (not gated)</text>
+
+  <!-- Wires: outputs to external -->
+  <path class="w" d="M982,140 H1038" marker-end="url(#arr)"/>
+  <path class="w" d="M982,275 H1038" marker-start="url(#arr)" marker-end="url(#arr)"/>
+
+  <!-- Controller to UI -->
+  <path class="w" d="M560,402 V428" marker-start="url(#arr)" marker-end="url(#arr)"/>
+
+  <!-- Legend -->
+  <g font-size="11">
+    <rect class="ext" x="220" y="642" width="16" height="16" rx="3"/><text x="242" y="654">External device</text>
+    <rect class="if" x="350" y="642" width="16" height="16" rx="3"/><text x="372" y="654">Interface module</text>
+    <rect class="ctl" x="485" y="642" width="16" height="16" rx="3"/><text x="507" y="654">Controller</text>
+    <rect class="safe" x="585" y="642" width="16" height="16" rx="3"/><text x="607" y="654">Safety (M10)</text>
+    <rect class="ui" x="700" y="642" width="16" height="16" rx="3"/><text x="722" y="654">On-board service</text>
+    <rect class="pwr" x="830" y="642" width="16" height="16" rx="3"/><text x="852" y="654">Power</text>
+    <path class="wr" d="M910,650 H940"/><text x="946" y="654">Safety signal</text>
+  </g>
+</svg>

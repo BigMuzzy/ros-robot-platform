@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 540" width="1120" height="540" role="img" aria-labelledby="t d">
+  <title id="t">ROS2-AP Board M8 power diagram</title>
+  <desc id="d">Internal blocks of the M8 power module: input protection, battery voltage sensing, servo power, lidar power and logic power, with their sources and the modules they feed.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .t  { font-size: 13px; font-weight: 700; text-anchor: middle; }
+      .s  { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .l  { font-size: 11px; text-anchor: middle; fill: #334155; }
+      .ext  { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.5; }
+      .if   { fill: #dbeafe; stroke: #2563eb; stroke-width: 1.5; }
+      .pwr  { fill: #fef3c7; stroke: #d97706; stroke-width: 1.5; }
+      .w    { stroke: #334155; stroke-width: 1.5; fill: none; }
+      .dot  { fill: #334155; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="540" fill="#ffffff"/>
+
+  <!-- M8 outline -->
+  <rect x="220" y="20" width="660" height="460" rx="10" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+  <text x="238" y="48" font-size="16" font-weight="700">M8 Power</text>
+
+  <!-- Sources -->
+  <rect class="ext" x="20" y="197" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="221">Battery</text>
+  <text class="s" x="95" y="238">7–60 V</text>
+
+  <rect class="if" x="20" y="392" width="150" height="56" rx="6"/>
+  <text class="t" x="95" y="416">M2 Host link</text>
+  <text class="s" x="95" y="433">USB 5 V</text>
+
+  <!-- Input protection -->
+  <rect class="pwr" x="240" y="180" width="140" height="90" rx="6"/>
+  <text class="t" x="310" y="215">Input protection</text>
+  <text class="s" x="310" y="233">reverse polarity</text>
+  <text class="s" x="310" y="249">spikes, hot-plug</text>
+
+  <!-- Power blocks -->
+  <rect class="pwr" x="500" y="60" width="200" height="60" rx="6"/>
+  <text class="t" x="600" y="86">Battery voltage sensing</text>
+  <text class="s" x="600" y="104">full input range, ±2 %</text>
+
+  <rect class="pwr" x="500" y="150" width="200" height="60" rx="6"/>
+  <text class="t" x="600" y="172">Servo power</text>
+  <text class="s" x="600" y="189">36–42 V, current: open</text>
+  <text class="s" x="600" y="203">battery only</text>
+
+  <rect class="pwr" x="500" y="240" width="200" height="60" rx="6"/>
+  <text class="t" x="600" y="262">Lidar power</text>
+  <text class="s" x="600" y="279">12 V, 1.5 A minimum</text>
+  <text class="s" x="600" y="293">switched by the controller</text>
+
+  <rect class="pwr" x="500" y="330" width="200" height="120" rx="6"/>
+  <text class="t" x="600" y="378">Logic power</text>
+  <text class="s" x="600" y="396">5 V and 3.3 V rails</text>
+  <text class="s" x="600" y="412">from battery or USB</text>
+
+  <!-- Destinations -->
+  <rect class="if" x="930" y="62" width="170" height="56" rx="6"/>
+  <text class="t" x="1015" y="86">M1 Controller</text>
+  <text class="s" x="1015" y="103">analogue input</text>
+
+  <rect class="ext" x="930" y="152" width="170" height="56" rx="6"/>
+  <text class="t" x="1015" y="176">Servos</text>
+  <text class="s" x="1015" y="193">signals come from M4</text>
+
+  <rect class="ext" x="930" y="242" width="170" height="56" rx="6"/>
+  <text class="t" x="1015" y="266">Livox Mid-360 lidar</text>
+  <text class="s" x="1015" y="283">power only</text>
+
+  <rect class="if" x="930" y="343" width="170" height="44" rx="6"/>
+  <text class="t" x="1015" y="362">5 V consumers</text>
+  <text class="s" x="1015" y="378">M1, M3, M5, M6, M7, M11</text>
+
+  <rect class="if" x="930" y="393" width="170" height="44" rx="6"/>
+  <text class="t" x="1015" y="412">3.3 V consumers</text>
+  <text class="s" x="1015" y="428">M1, M6, M7</text>
+
+  <!-- Wires: sources -->
+  <path class="w" d="M172,225 H238" marker-end="url(#arr)"/>
+  <path class="w" d="M382,225 H450"/>
+  <text class="l" x="416" y="219">VBAT</text>
+  <path class="w" d="M172,420 H498" marker-end="url(#arr)"/>
+  <text class="l" x="335" y="414">USB 5 V</text>
+
+  <!-- VBAT distribution -->
+  <path class="w" d="M450,90 V360"/>
+  <path class="w" d="M450,90 H498" marker-end="url(#arr)"/>
+  <path class="w" d="M450,180 H498" marker-end="url(#arr)"/>
+  <path class="w" d="M450,270 H498" marker-end="url(#arr)"/>
+  <path class="w" d="M450,360 H498" marker-end="url(#arr)"/>
+  <circle class="dot" cx="450" cy="180" r="3"/>
+  <circle class="dot" cx="450" cy="225" r="3"/>
+  <circle class="dot" cx="450" cy="270" r="3"/>
+
+  <!-- Wires: outputs -->
+  <path class="w" d="M702,90 H928" marker-end="url(#arr)"/>
+  <text class="l" x="790" y="84">scaled battery voltage</text>
+
+  <path class="w" d="M702,180 H928" marker-end="url(#arr)"/>
+  <text class="l" x="790" y="174">servo supply</text>
+
+  <path class="w" d="M702,270 H928" marker-end="url(#arr)"/>
+  <text class="l" x="790" y="264">lidar supply</text>
+
+  <path class="w" d="M702,365 H928" marker-end="url(#arr)"/>
+  <text class="l" x="790" y="359">5 V</text>
+
+  <path class="w" d="M702,415 H928" marker-end="url(#arr)"/>
+  <text class="l" x="790" y="409">3.3 V</text>
+
+  <!-- Legend -->
+  <g font-size="11">
+    <rect class="pwr" x="220" y="502" width="16" height="16" rx="3"/><text x="242" y="514">M8 block</text>
+    <rect class="if" x="320" y="502" width="16" height="16" rx="3"/><text x="342" y="514">Other board module</text>
+    <rect class="ext" x="470" y="502" width="16" height="16" rx="3"/><text x="492" y="514">External device</text>
+    <text x="600" y="514">VBAT: battery voltage after input protection</text>
+  </g>
+</svg>
